@@ -46,3 +46,20 @@ def test_exports():
     assert rows[0]["actor"] == "root"
     assert rows[0]["timestamp"] == "2026-01-01T00:00:00+00:00"
     assert json.loads(timeline.to_json())[0]["src_ip"] == "10.0.0.1"
+
+
+def test_same_second_events_from_different_actors_or_ips_are_kept():
+    from datetime import datetime, timezone
+
+    from chronicle.timeline import Timeline, TimelineEvent
+
+    ts = datetime(2026, 3, 1, 10, 0, 0, tzinfo=timezone.utc)
+
+    def make(actor, ip):
+        return TimelineEvent(ts, "winevt", "WS1", "logon_failed", "4625: An account failed to log on",
+                             actor=actor, src_ip=ip)
+
+    timeline = Timeline([make("admin", "203.0.113.45"), make("bob", "198.51.100.7"), make("carol", "203.0.113.45")])
+    assert len(timeline) == 3
+    # a true duplicate is still dropped
+    assert timeline.add(make("bob", "198.51.100.7")) is False
