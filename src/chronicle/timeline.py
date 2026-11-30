@@ -27,7 +27,7 @@ class TimelineEvent:
     extra: dict = field(default_factory=dict, compare=False)
 
     def key(self) -> tuple:
-        return (self.timestamp, self.source, self.host, self.action, self.description)
+        return (self.timestamp, self.source, self.host, self.action, self.description, self.actor, self.src_ip)
 
     def to_dict(self) -> dict:
         data = asdict(self)
