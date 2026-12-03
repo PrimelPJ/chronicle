@@ -84,3 +84,29 @@ def test_cli_verify_fails_on_tampering(tmp_path):
     main(["acquire", case_path, str(artifact), "--handler", "a"])
     artifact.write_text("changed")
     assert main(["verify", case_path]) == 2
+
+
+def _invalid_user_attempts(count, pid_start=100):
+    from chronicle.parsers.auth_log import parse_auth_log
+
+    lines = []
+    for i in range(count):
+        pid = pid_start + i
+        lines.append(f"Mar  3 10:00:{10 + i:02d} web1 sshd[{pid}]: Invalid user admin from 203.0.113.9 port 4000{i}")
+        lines.append(
+            f"Mar  3 10:00:{10 + i:02d} web1 sshd[{pid}]: Failed password for invalid user admin "
+            f"from 203.0.113.9 port 4000{i} ssh2"
+        )
+    lines.append("Mar  3 10:01:00 web1 sshd[999]: Accepted password for alice from 203.0.113.9 port 5000 ssh2")
+    return Timeline(parse_auth_log(lines, 2024))
+
+
+def test_invalid_user_attempt_is_counted_once():
+    # 3 real attempts, 6 log lines: below the threshold of 5, so no finding.
+    assert [f for f in analyze(_invalid_user_attempts(3)) if f.rule == "brute_force_success"] == []
+
+
+def test_invalid_user_brute_force_still_detected():
+    found = [f for f in analyze(_invalid_user_attempts(5)) if f.rule == "brute_force_success"]
+    assert len(found) == 1
+    assert found[0].summary.startswith("5 failed logons")
