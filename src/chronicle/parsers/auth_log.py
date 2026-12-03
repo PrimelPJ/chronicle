@@ -12,7 +12,7 @@ from typing import Iterable, Iterator
 from chronicle.timeline import TimelineEvent
 
 SYSLOG = re.compile(
-    r"^(?P<ts>\w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2}) (?P<host>\S+) (?P<proc>[\w\-/.]+)(?:\[\d+\])?: (?P<msg>.*)$"
+    r"^(?P<ts>\w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2}) (?P<host>\S+) (?P<proc>[\w\-/.]+)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)$"
 )
 
 RULES = [
@@ -46,6 +46,6 @@ def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") 
                 actor=groups.get("user", ""),
                 src_ip=groups.get("ip", ""),
                 artifact=artifact,
-                extra={k: v for k, v in groups.items() if k not in ("user", "ip")},
+                extra={**{k: v for k, v in groups.items() if k not in ("user", "ip")}, "pid": match["pid"] or ""},
             )
             break

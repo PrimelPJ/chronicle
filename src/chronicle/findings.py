@@ -33,6 +33,24 @@ class Finding:
         return min(e.timestamp for e in self.events)
 
 
+def _same_attempt(a: TimelineEvent, b: TimelineEvent) -> bool:
+    pid = a.extra.get("pid")
+    return bool(pid) and pid == b.extra.get("pid") and a.host == b.host and a.actor == b.actor
+
+
+def _record_failure(failures: list[TimelineEvent], event: TimelineEvent) -> None:
+    """sshd logs 'Invalid user X' and 'Failed password for invalid user X' for one attempt.
+
+    Count that attempt once, keeping the 'Failed password' line.
+    """
+    if event.action == "ssh_invalid_user":
+        if any(f.action == "ssh_login_failed" and _same_attempt(f, event) for f in failures):
+            return
+    elif event.action == "ssh_login_failed":
+        failures[:] = [f for f in failures if not (f.action == "ssh_invalid_user" and _same_attempt(f, event))]
+    failures.append(event)
+
+
 def _brute_force_then_success(timeline: Timeline) -> list[Finding]:
     """Many failed logons from one IP, then a success from that same IP."""
     findings = []
@@ -41,7 +59,7 @@ def _brute_force_then_success(timeline: Timeline) -> list[Finding]:
         if not event.src_ip:
             continue
         if event.action in FAILED_LOGON_ACTIONS:
-            failures[event.src_ip].append(event)
+            _record_failure(failures[event.src_ip], event)
         elif event.action in SUCCESS_LOGON_ACTIONS:
             recent = [f for f in failures[event.src_ip] if event.timestamp - f.timestamp <= BRUTE_FORCE_WINDOW]
             if len(recent) >= BRUTE_FORCE_THRESHOLD:
