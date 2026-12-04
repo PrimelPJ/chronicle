@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+import re
 from datetime import timedelta
 
 from chronicle.timeline import Timeline, TimelineEvent
@@ -17,6 +18,11 @@ BRUTE_FORCE_WINDOW = timedelta(minutes=10)
 FAILED_LOGON_ACTIONS = {"ssh_login_failed", "ssh_invalid_user", "logon_failed"}
 SUCCESS_LOGON_ACTIONS = {"ssh_login_success", "logon_success"}
 SUSPICIOUS_COMMANDS = ("wget ", "curl ", "chmod +x", "base64 -d", "nc ", "crontab", "/dev/tcp/", "history -c")
+# A token only counts when it starts a word, so "nc " does not match "rsync " or "sync ".
+_SUSPICIOUS_PATTERNS = [
+    (token.strip(), re.compile(r"(?<![\w-])" + re.escape(token).replace(r"\ ", r"\s")))
+    for token in SUSPICIOUS_COMMANDS
+]
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -88,7 +94,8 @@ def _suspicious_shell(timeline: Timeline) -> list[Finding]:
     for event in timeline.events:
         if event.action != "shell_command":
             continue
-        hits = [s.strip() for s in SUSPICIOUS_COMMANDS if s in f"{event.description} "]
+        text = f"{event.description} "
+        hits = [name for name, pattern in _SUSPICIOUS_PATTERNS if pattern.search(text)]
         if hits:
             findings.append(
                 Finding(
