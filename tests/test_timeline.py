@@ -63,3 +63,18 @@ def test_same_second_events_from_different_actors_or_ips_are_kept():
     assert len(timeline) == 3
     # a true duplicate is still dropped
     assert timeline.add(make("bob", "198.51.100.7")) is False
+
+
+def test_csv_neutralises_spreadsheet_formulas_but_not_json():
+    ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    evil = '=HYPERLINK("http://evil/","x")'
+    timeline = Timeline([
+        event(ts, "ssh_invalid_user", actor=evil),
+        event(ts + timedelta(seconds=1), "x", actor="@SUM(A1)"),
+        event(ts + timedelta(seconds=2), "y", actor="-2+3"),
+        event(ts + timedelta(seconds=3), "z", actor="alice"),
+    ])
+    rows = list(csv.DictReader(io.StringIO(timeline.to_csv())))
+    assert [r["actor"] for r in rows] == ["'" + evil, "'@SUM(A1)", "'-2+3", "alice"]
+    assert rows[0]["timestamp"].startswith("2026-01-01")
+    assert json.loads(timeline.to_json())[0]["actor"] == evil
