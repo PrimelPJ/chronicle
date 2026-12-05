@@ -41,6 +41,20 @@ def to_utc(ts: datetime) -> datetime:
     return ts.astimezone(timezone.utc)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value) -> str:
+    """Stop spreadsheets from running a cell as a formula (CSV injection).
+
+    Usernames, commands and paths in the timeline come from the evidence, so an
+    attacker controls them. A leading quote makes Excel and LibreOffice treat the
+    cell as text.
+    """
+    text = str(value)
+    return "'" + text if text.startswith(_FORMULA_PREFIXES) else text
+
+
 class Timeline:
     def __init__(self, events: list[TimelineEvent] | None = None):
         self._events: list[TimelineEvent] = []
@@ -91,7 +105,8 @@ class Timeline:
         writer = csv.DictWriter(out, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         for event in self.events:
-            writer.writerow(event.to_dict())
+            row = event.to_dict()
+            writer.writerow({k: (v if k == "timestamp" else _csv_safe(v)) for k, v in row.items()})
         return out.getvalue()
 
     def to_json(self) -> str:
