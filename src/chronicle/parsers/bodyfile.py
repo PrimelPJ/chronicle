@@ -36,8 +36,12 @@ def parse_bodyfile(lines: Iterable[str], host: str, artifact: str = "bodyfile") 
                 continue
             if epoch <= 0:
                 continue
+            try:
+                timestamp = datetime.fromtimestamp(epoch, tz=timezone.utc)
+            except (OverflowError, OSError, ValueError):
+                continue  # epoch outside the range datetime can hold
             yield TimelineEvent(
-                timestamp=datetime.fromtimestamp(epoch, tz=timezone.utc),
+                timestamp=timestamp,
                 source="filesystem",
                 host=host,
                 action=action,

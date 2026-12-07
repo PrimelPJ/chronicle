@@ -19,9 +19,13 @@ def parse_access_log(lines: Iterable[str], host: str = "web", artifact: str = "a
         match = COMBINED.match(line.strip())
         if not match:
             continue
+        try:
+            timestamp = datetime.strptime(match["ts"], "%d/%b/%Y:%H:%M:%S %z")
+        except ValueError:
+            continue  # a damaged timestamp must not abort the whole parse
         status = int(match["status"])
         yield TimelineEvent(
-            timestamp=datetime.strptime(match["ts"], "%d/%b/%Y:%H:%M:%S %z"),
+            timestamp=timestamp,
             source="web",
             host=host,
             action="http_error" if status >= 400 else "http_request",
