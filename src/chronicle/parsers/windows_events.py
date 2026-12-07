@@ -56,6 +56,8 @@ def parse_windows_events(lines: Iterable[str], artifact: str = "Security.evtx") 
             continue
         try:
             record = json.loads(line)
+            if not isinstance(record, dict):
+                continue
             event_id = int(_get(record, "EventID", "Id", default=0))
         except (json.JSONDecodeError, TypeError, ValueError):
             continue
@@ -73,8 +75,12 @@ def parse_windows_events(lines: Iterable[str], artifact: str = "Security.evtx") 
             details.insert(0, f"Group={_get(data, 'TargetUserName')}")
         else:
             actor = _get(data, "TargetUserName", "SubjectUserName")
+        try:
+            timestamp = _parse_time(str(_get(record, "TimeCreated", "Timestamp", "SystemTime")))
+        except ValueError:
+            continue  # a damaged timestamp must not abort the whole parse
         yield TimelineEvent(
-            timestamp=_parse_time(str(_get(record, "TimeCreated", "Timestamp", "SystemTime"))),
+            timestamp=timestamp,
             source="winevt",
             host=str(_get(record, "Computer", "MachineName", default="windows")),
             action=action,

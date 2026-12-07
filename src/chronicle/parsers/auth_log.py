@@ -36,7 +36,10 @@ def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") 
             if not found:
                 continue
             groups = found.groupdict()
-            ts = datetime.strptime(f"{year} {' '.join(match['ts'].split())}", "%Y %b %d %H:%M:%S")
+            try:
+                ts = datetime.strptime(f"{year} {' '.join(match['ts'].split())}", "%Y %b %d %H:%M:%S")
+            except ValueError:
+                break  # impossible date such as Feb 30: skip the line
             yield TimelineEvent(
                 timestamp=ts,
                 source="auth",

@@ -20,7 +20,10 @@ def parse_bash_history(
     for raw in lines:
         line = raw.rstrip("\n")
         if line.startswith("#") and line[1:].isdigit():
-            pending = datetime.fromtimestamp(int(line[1:]), tz=timezone.utc)
+            try:
+                pending = datetime.fromtimestamp(int(line[1:]), tz=timezone.utc)
+            except (OverflowError, OSError, ValueError):
+                pending = None  # bad timestamp: the next command can't be placed
             continue
         if pending is None or not line.strip():
             continue
