@@ -165,6 +165,27 @@ class CaseFile:
             if entry.compute_hash() != entry.entry_hash:
                 problems.append(ChainProblem(entry.seq, "entry contents altered"))
             prev = entry.entry_hash
+        problems.extend(self._check_acquisition_hashes())
+        return problems
+
+    def _check_acquisition_hashes(self) -> list[ChainProblem]:
+        """Compare each item's stored hash with the one sealed in its acquire entry.
+
+        The ``evidence`` section of the case file is not part of the hash chain, so
+        without this check someone could change a file and rewrite its stored hash.
+        """
+        problems: list[ChainProblem] = []
+        for item in self.evidence.values():
+            acquire = next(
+                (e for e in self.ledger if e.evidence_id == item.evidence_id and e.action == "acquire"),
+                None,
+            )
+            if acquire is None:
+                problems.append(ChainProblem(-1, f"{item.evidence_id} has no acquire entry in the ledger"))
+            elif acquire.notes != f"sha256={item.sha256}":
+                problems.append(
+                    ChainProblem(acquire.seq, f"stored hash for {item.evidence_id} does not match the acquire entry")
+                )
         return problems
 
     def verify_evidence(self, handler: str = "") -> list[IntegrityResult]:

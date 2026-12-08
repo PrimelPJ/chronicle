@@ -86,3 +86,23 @@ def test_unknown_action_and_evidence_rejected(case):
         case.record("EV-001", "destroy", "alice")
     with pytest.raises(KeyError):
         case.record("EV-999", "transfer", "alice")
+
+
+def test_rewriting_the_stored_hash_is_detected(case):
+    case, artifact = case
+    artifact.write_bytes(b"tampered")
+    data = json.loads(case.path.read_text())
+    data["evidence"][0]["sha256"] = sha256_file(artifact)
+    case.path.write_text(json.dumps(data))
+    loaded = CaseFile.load(case.path)
+    [result] = loaded.verify_evidence()
+    assert result.status == "OK"  # the file matches the edited hash...
+    assert any(p.seq == 0 and "does not match" in p.reason for p in loaded.verify_chain())  # ...but the chain catches it
+
+
+def test_evidence_without_an_acquire_entry_is_detected(case):
+    case, _ = case
+    data = json.loads(case.path.read_text())
+    data["ledger"] = [e for e in data["ledger"] if e["action"] != "acquire"]
+    case.path.write_text(json.dumps(data))
+    assert any("no acquire entry" in p.reason for p in CaseFile.load(case.path).verify_chain())
