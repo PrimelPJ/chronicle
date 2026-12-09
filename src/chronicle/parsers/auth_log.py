@@ -16,9 +16,9 @@ SYSLOG = re.compile(
 )
 
 RULES = [
-    ("ssh_login_failed", re.compile(r"Failed (?:password|publickey) for (?:invalid user )?(?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
+    ("ssh_login_failed", re.compile(r"Failed (?P<method>[\w\-/]+) for (?:invalid user )?(?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
     ("ssh_invalid_user", re.compile(r"Invalid user (?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
-    ("ssh_login_success", re.compile(r"Accepted (?:password|publickey) for (?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
+    ("ssh_login_success", re.compile(r"Accepted (?P<method>[\w\-/]+) for (?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
     ("sudo_command", re.compile(r"^\s*(?P<user>\S+) : .*COMMAND=(?P<cmd>.*)$")),
     ("account_created", re.compile(r"new user: name=(?P<user>[^,\s]+)")),
     ("group_membership_added", re.compile(r"add '(?P<user>[^']+)' to group '(?P<group>[^']+)'")),

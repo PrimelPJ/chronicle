@@ -129,3 +129,13 @@ def test_suspicious_shell_matches_real_tools():
 
 def test_suspicious_shell_ignores_words_that_merely_contain_a_token():
     assert _shell_findings("rsync -av /a /b", "sync", "ls", "git log --oneline", "mycurl --help") == []
+
+
+def test_brute_force_detected_over_keyboard_interactive():
+    lines = [
+        f"Mar  3 10:00:{10 + i:02d} web1 sshd[{100 + i}]: Failed keyboard-interactive/pam for root from 203.0.113.9 port 5000 ssh2"
+        for i in range(5)
+    ]
+    lines.append("Mar  3 10:01:00 web1 sshd[999]: Accepted keyboard-interactive/pam for root from 203.0.113.9 port 5000 ssh2")
+    findings = analyze(Timeline(parse_auth_log(lines, 2026)))
+    assert [f.rule for f in findings] == ["brute_force_success"]
