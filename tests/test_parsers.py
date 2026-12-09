@@ -81,3 +81,22 @@ def test_windows_events(samples):
 
 def test_windows_events_skip_bad_lines():
     assert list(parse_windows_events(["not json", '{"EventID": "abc"}', ""])) == []
+
+
+def test_auth_log_keyboard_interactive_pam():
+    lines = [
+        "Mar  3 10:00:00 h sshd[1]: Failed keyboard-interactive/pam for root from 1.2.3.4 port 22 ssh2",
+        "Mar  3 10:00:01 h sshd[2]: Accepted keyboard-interactive/pam for root from 1.2.3.4 port 22 ssh2",
+    ]
+    failed, accepted = parse_auth_log(lines, 2026)
+    assert (failed.action, failed.actor, failed.src_ip) == ("ssh_login_failed", "root", "1.2.3.4")
+    assert (accepted.action, accepted.actor, accepted.src_ip) == ("ssh_login_success", "root", "1.2.3.4")
+    assert accepted.extra["method"] == "keyboard-interactive/pam"
+
+
+def test_auth_log_unrelated_accepted_lines_ignored():
+    lines = [
+        "Mar  3 10:00:00 h sshd[1]: Accepted connection from 1.2.3.4 port 22",
+        "Mar  3 10:00:01 h sshd[2]: Failed to read the key file for root",
+    ]
+    assert list(parse_auth_log(lines, 2026)) == []
