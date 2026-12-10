@@ -106,3 +106,20 @@ def test_evidence_without_an_acquire_entry_is_detected(case):
     data["ledger"] = [e for e in data["ledger"] if e["action"] != "acquire"]
     case.path.write_text(json.dumps(data))
     assert any("no acquire entry" in p.reason for p in CaseFile.load(case.path).verify_chain())
+
+
+def test_removed_evidence_item_is_detected(case):
+    case, artifact = case
+    artifact.write_bytes(b"tampered")
+    data = json.loads(case.path.read_text())
+    data["evidence"] = []
+    case.path.write_text(json.dumps(data))
+    loaded = CaseFile.load(case.path)
+    problems = loaded.verify_chain()
+    assert any(p.seq == 0 and "missing from the evidence list" in p.reason for p in problems)
+    assert len([p for p in problems if "missing from the evidence list" in p.reason]) == 1
+
+
+def test_intact_case_has_no_missing_evidence_problem(case):
+    case, _ = case
+    assert CaseFile.load(case.path).verify_chain() == []

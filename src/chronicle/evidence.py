@@ -171,10 +171,20 @@ class CaseFile:
     def _check_acquisition_hashes(self) -> list[ChainProblem]:
         """Compare each item's stored hash with the one sealed in its acquire entry.
 
+        Also report ledger entries for evidence that is no longer listed, so an item
+        cannot be hidden by deleting its record.
+
         The ``evidence`` section of the case file is not part of the hash chain, so
         without this check someone could change a file and rewrite its stored hash.
         """
         problems: list[ChainProblem] = []
+        reported: set[str] = set()
+        for entry in self.ledger:
+            if entry.evidence_id not in self.evidence and entry.evidence_id not in reported:
+                reported.add(entry.evidence_id)
+                problems.append(
+                    ChainProblem(entry.seq, f"{entry.evidence_id} is in the ledger but missing from the evidence list")
+                )
         for item in self.evidence.values():
             acquire = next(
                 (e for e in self.ledger if e.evidence_id == item.evidence_id and e.action == "acquire"),
