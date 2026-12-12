@@ -39,35 +39,75 @@ class Finding:
         return min(e.timestamp for e in self.events)
 
 
-def _same_attempt(a: TimelineEvent, b: TimelineEvent) -> bool:
-    pid = a.extra.get("pid")
-    return bool(pid) and pid == b.extra.get("pid") and a.host == b.host and a.actor == b.actor
+class _RecentFailures:
+    """Failed logons from one IP that are still inside the brute force window.
 
-
-def _record_failure(failures: list[TimelineEvent], event: TimelineEvent) -> None:
-    """sshd logs 'Invalid user X' and 'Failed password for invalid user X' for one attempt.
-
-    Count that attempt once, keeping the 'Failed password' line.
+    The timeline is sorted, so anything older than the window can never count
+    again and is dropped as time moves forward. That keeps memory and work
+    bounded no matter how long the log is.
     """
-    if event.action == "ssh_invalid_user":
-        if any(f.action == "ssh_login_failed" and _same_attempt(f, event) for f in failures):
-            return
-    elif event.action == "ssh_login_failed":
-        failures[:] = [f for f in failures if not (f.action == "ssh_invalid_user" and _same_attempt(f, event))]
-    failures.append(event)
+
+    def __init__(self) -> None:
+        self._events: dict[int, TimelineEvent] = {}  # insertion ordered, oldest first
+        self._by_attempt: dict[tuple, int] = {}
+        self._next_id = 0
+
+    @staticmethod
+    def _attempt_key(event: TimelineEvent) -> tuple | None:
+        pid = event.extra.get("pid")
+        return (pid, event.host, event.actor) if pid else None
+
+    def _drop(self, event_id: int) -> None:
+        event = self._events.pop(event_id)
+        key = self._attempt_key(event)
+        if key is not None and self._by_attempt.get(key) == event_id:
+            del self._by_attempt[key]
+
+    def expire(self, now) -> None:
+        while self._events:
+            oldest = next(iter(self._events))
+            if now - self._events[oldest].timestamp <= BRUTE_FORCE_WINDOW:
+                break
+            self._drop(oldest)
+
+    def add(self, event: TimelineEvent) -> None:
+        """sshd logs 'Invalid user X' and 'Failed password for invalid user X' for one attempt.
+
+        Count that attempt once, keeping the 'Failed password' line.
+        """
+        self.expire(event.timestamp)
+        key = self._attempt_key(event)
+        known = self._by_attempt.get(key) if key is not None else None
+        if known is not None:
+            if event.action == "ssh_invalid_user" and self._events[known].action == "ssh_login_failed":
+                return
+            if event.action == "ssh_login_failed" and self._events[known].action == "ssh_invalid_user":
+                self._drop(known)
+        self._events[self._next_id] = event
+        if key is not None:
+            self._by_attempt[key] = self._next_id
+        self._next_id += 1
+
+    def recent(self, now) -> list[TimelineEvent]:
+        self.expire(now)
+        return list(self._events.values())
+
+    def clear(self) -> None:
+        self._events.clear()
+        self._by_attempt.clear()
 
 
 def _brute_force_then_success(timeline: Timeline) -> list[Finding]:
     """Many failed logons from one IP, then a success from that same IP."""
     findings = []
-    failures: dict[str, list[TimelineEvent]] = defaultdict(list)
+    failures: dict[str, _RecentFailures] = defaultdict(_RecentFailures)
     for event in timeline.events:
         if not event.src_ip:
             continue
         if event.action in FAILED_LOGON_ACTIONS:
-            _record_failure(failures[event.src_ip], event)
+            failures[event.src_ip].add(event)
         elif event.action in SUCCESS_LOGON_ACTIONS:
-            recent = [f for f in failures[event.src_ip] if event.timestamp - f.timestamp <= BRUTE_FORCE_WINDOW]
+            recent = failures[event.src_ip].recent(event.timestamp)
             if len(recent) >= BRUTE_FORCE_THRESHOLD:
                 findings.append(
                     Finding(
