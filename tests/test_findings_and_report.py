@@ -139,3 +139,39 @@ def test_brute_force_detected_over_keyboard_interactive():
     lines.append("Mar  3 10:01:00 web1 sshd[999]: Accepted keyboard-interactive/pam for root from 203.0.113.9 port 5000 ssh2")
     findings = analyze(Timeline(parse_auth_log(lines, 2026)))
     assert [f.rule for f in findings] == ["brute_force_success"]
+
+
+def _ssh_pair(ts, n, ip="1.2.3.4"):
+    """The two lines sshd writes for one guess at an unknown user."""
+    extra = {"pid": str(n)}
+    return [
+        TimelineEvent(ts, "auth", "h", "ssh_invalid_user", "Invalid user", actor=f"u{n}", src_ip=ip, extra=extra),
+        TimelineEvent(ts, "auth", "h", "ssh_login_failed", "Failed password", actor=f"u{n}", src_ip=ip, extra=extra),
+    ]
+
+
+def test_brute_force_scales_to_large_logs():
+    import time
+
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = []
+    for n in range(20000):
+        events += _ssh_pair(base + timedelta(seconds=n), n)
+    started = time.monotonic()
+    assert analyze(Timeline(events)) == []  # no success, so no finding
+    assert time.monotonic() - started < 10
+
+
+def test_brute_force_only_counts_failures_inside_the_window():
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    events = []
+    for n in range(3):  # three old guesses, too far back to count
+        events += _ssh_pair(base + timedelta(minutes=n), n)
+    for n in range(3, 8):  # five recent guesses, one pair each
+        events += _ssh_pair(base + timedelta(minutes=30 + n), n)
+    events.append(
+        TimelineEvent(base + timedelta(minutes=40), "auth", "h", "ssh_login_success", "Accepted", actor="u9", src_ip="1.2.3.4")
+    )
+    findings = analyze(Timeline(events))
+    assert len(findings) == 1
+    assert "5 failed logons" in findings[0].summary  # each pair counted once, old ones left out
