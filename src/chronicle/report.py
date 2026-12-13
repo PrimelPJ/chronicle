@@ -52,7 +52,7 @@ def render_report(case: CaseFile, timeline: Timeline, findings: list[Finding]) -
             "",
             f"- **ATT&CK:** {finding.technique}",
             f"- **First seen:** {finding.first_seen.isoformat()}",
-            f"- {finding.summary}",
+            f"- {_cell(finding.summary)}",
             "",
         ]
 
