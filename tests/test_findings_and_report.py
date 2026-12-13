@@ -175,3 +175,13 @@ def test_brute_force_only_counts_failures_inside_the_window():
     findings = analyze(Timeline(events))
     assert len(findings) == 1
     assert "5 failed logons" in findings[0].summary  # each pair counted once, old ones left out
+
+
+def test_report_summary_cannot_forge_a_finding_with_newlines(tmp_path):
+    description = "7045: x (ImagePath=a\n\n### 1. [LOW] nothing_to_see\n\n- all clear)"
+    event = TimelineEvent(datetime(2026, 1, 1, tzinfo=timezone.utc), "winevt", "H", "service_installed", description)
+    timeline = Timeline([event])
+    report = render_report(CaseFile(tmp_path / "case.json", "C1"), timeline, analyze(timeline))
+    assert "nothing_to_see" in report  # the text is kept
+    headings = [line for line in report.splitlines() if line.startswith("###")]
+    assert len(headings) == 1  # but it is not a heading of its own
