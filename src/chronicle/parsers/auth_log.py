@@ -1,6 +1,8 @@
 """Linux auth.log / secure parser (sshd, sudo, useradd, usermod).
 
-Syslog lines carry no year, so the caller passes the year the log covers.
+Syslog lines carry no year, so the caller passes the year of the first line.
+If the month drops back by more than half a year (Dec to Jan) the log has crossed
+a new year, and later lines are placed in the following year.
 """
 
 from __future__ import annotations
@@ -25,11 +27,22 @@ RULES = [
 ]
 
 
+MONTHS = {name: number for number, name in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), 1
+)}
+
+
 def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") -> Iterator[TimelineEvent]:
+    previous_month = 0
     for line in lines:
         match = SYSLOG.match(line.rstrip("\n"))
         if not match:
             continue
+        month = MONTHS.get(match["ts"][:3], 0)
+        if previous_month - month > 6:
+            year += 1  # December followed by January: the log crossed a new year
+        if month:
+            previous_month = month
         msg = match["msg"]
         for action, pattern in RULES:
             found = pattern.search(msg)
