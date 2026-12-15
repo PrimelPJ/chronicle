@@ -72,7 +72,7 @@ chronicle report case.json --auth auth.log --bash deploy=bash_history --winevt s
   --bodyfile bodyfile.txt --host web01 --year 2026 -o report.md
 ```
 
-Syslog lines don't include a year, so pass `--year` for `auth.log`. Artifacts that don't record a host name (bash history, bodyfile, access logs) use `--host`.
+Syslog lines don't include a year, so pass `--year` for `auth.log`. Use the year of the first line; if the log runs from December into January, the later lines are placed in the next year. Artifacts that don't record a host name (bash history, bodyfile, access logs) use `--host`.
 
 ## Sample incident
 
