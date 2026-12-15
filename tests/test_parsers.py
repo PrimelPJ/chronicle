@@ -100,3 +100,27 @@ def test_auth_log_unrelated_accepted_lines_ignored():
         "Mar  3 10:00:01 h sshd[2]: Failed to read the key file for root",
     ]
     assert list(parse_auth_log(lines, 2026)) == []
+
+
+def test_auth_log_spanning_new_year_rolls_the_year_forward():
+    lines = [
+        "Dec 31 23:59:58 web01 sshd[10]: Failed password for root from 198.51.100.7 port 1 ssh2",
+        "Jan  1 00:00:02 web01 sshd[11]: Failed password for root from 198.51.100.7 port 2 ssh2",
+        "Jan  1 00:05:00 web01 sshd[12]: Accepted password for root from 198.51.100.7 port 3 ssh2",
+    ]
+    events = list(parse_auth_log(lines, 2026))
+    assert [e.timestamp for e in events] == [
+        datetime(2026, 12, 31, 23, 59, 58),
+        datetime(2027, 1, 1, 0, 0, 2),
+        datetime(2027, 1, 1, 0, 5, 0),
+    ]
+
+
+def test_auth_log_within_one_year_keeps_the_given_year():
+    lines = [
+        "Mar 10 10:00:05 web01 sshd[11]: Failed password for root from 198.51.100.7 port 2 ssh2",
+        "Mar 10 10:00:04 web01 sshd[10]: Failed password for root from 198.51.100.7 port 1 ssh2",
+        "Nov  2 08:00:00 web01 sshd[12]: Accepted password for root from 198.51.100.7 port 3 ssh2",
+    ]
+    # A line a second out of order, or a normal forward jump, is not a new year.
+    assert {e.timestamp.year for e in parse_auth_log(lines, 2026)} == {2026}
