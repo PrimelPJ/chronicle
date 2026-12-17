@@ -124,3 +124,18 @@ def test_auth_log_within_one_year_keeps_the_given_year():
     ]
     # A line a second out of order, or a normal forward jump, is not a new year.
     assert {e.timestamp.year for e in parse_auth_log(lines, 2026)} == {2026}
+
+
+def test_auth_log_text_inside_a_sudo_command_is_not_an_ssh_event():
+    lines = [
+        "Dec  1 10:00:00 web sudo: alice : TTY=pts/0 ; PWD=/ ; USER=root ; "
+        "COMMAND=/bin/echo Accepted password for root from 8.8.8.8",
+    ]
+    [event] = parse_auth_log(lines, 2026)
+    assert event.action == "sudo_command"
+    assert event.src_ip == ""
+
+
+def test_auth_log_ssh_text_from_other_programs_is_ignored():
+    lines = ["Dec  1 10:00:00 web logger: Failed password for root from 8.8.8.8 port 22 ssh2"]
+    assert list(parse_auth_log(lines, 2026)) == []
