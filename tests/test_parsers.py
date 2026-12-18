@@ -139,3 +139,21 @@ def test_auth_log_text_inside_a_sudo_command_is_not_an_ssh_event():
 def test_auth_log_ssh_text_from_other_programs_is_ignored():
     lines = ["Dec  1 10:00:00 web logger: Failed password for root from 8.8.8.8 port 22 ssh2"]
     assert list(parse_auth_log(lines, 2026)) == []
+
+
+def test_auth_log_username_with_spaces_is_parsed():
+    lines = [
+        "Dec 10 10:00:00 h sshd[1]: Failed password for invalid user foo bar from 203.0.113.9 port 4000 ssh2",
+        "Dec 10 10:00:01 h sshd[2]: Invalid user foo bar from 203.0.113.9 port 4000",
+        "Dec 10 10:00:02 h sshd[3]: Accepted password for jo smith from 203.0.113.9 port 4001 ssh2",
+    ]
+    failed, invalid, accepted = parse_auth_log(lines, 2026)
+    assert (failed.action, failed.actor, failed.src_ip) == ("ssh_login_failed", "foo bar", "203.0.113.9")
+    assert (invalid.action, invalid.actor, invalid.src_ip) == ("ssh_invalid_user", "foo bar", "203.0.113.9")
+    assert (accepted.action, accepted.actor) == ("ssh_login_success", "jo smith")
+
+
+def test_auth_log_username_cannot_fake_the_source_address():
+    line = "Dec 10 10:00:00 h sshd[1]: Failed password for invalid user x from 10.0.0.1 port 1 y from 203.0.113.9 port 4000 ssh2"
+    [event] = parse_auth_log([line], 2026)
+    assert event.src_ip == "203.0.113.9"
