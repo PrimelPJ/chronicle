@@ -26,8 +26,13 @@ TIME_FIELDS = [
 def parse_bodyfile(lines: Iterable[str], host: str, artifact: str = "bodyfile") -> Iterator[TimelineEvent]:
     for line in lines:
         parts = line.rstrip("\n").split("|")
-        if len(parts) != 11:
+        if len(parts) < 11:
             continue
+        # A name can hold "|" and is not escaped. Only the name moves, so fold it
+        # back together and keep the 9 fixed fields after it at their usual places.
+        extra = len(parts) - 11
+        if extra:
+            parts[1 : 2 + extra] = ["|".join(parts[1 : 2 + extra])]
         name, mode, uid, size = parts[1], parts[3], parts[4], parts[6]
         for index, action, flag in TIME_FIELDS:
             try:
