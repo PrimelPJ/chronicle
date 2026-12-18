@@ -157,3 +157,14 @@ def test_auth_log_username_cannot_fake_the_source_address():
     line = "Dec 10 10:00:00 h sshd[1]: Failed password for invalid user x from 10.0.0.1 port 1 y from 203.0.113.9 port 4000 ssh2"
     [event] = parse_auth_log([line], 2026)
     assert event.src_ip == "203.0.113.9"
+
+
+def test_bodyfile_name_with_pipe_is_kept():
+    line = "0|/tmp/a|b|1|r/rrw-r--r--|0|0|5|100|200|300|400"
+    events = list(parse_bodyfile([line], host="web01"))
+    assert {e.description for e in events} == {"[a] /tmp/a|b", "[m] /tmp/a|b", "[c] /tmp/a|b", "[b] /tmp/a|b"}
+    assert all(e.extra["path"] == "/tmp/a|b" and e.extra["size"] == 5 for e in events)
+
+
+def test_bodyfile_short_line_is_still_skipped():
+    assert list(parse_bodyfile(["0|/tmp/a|1|r/r|0|0|5|100|200|300"], host="web01")) == []
