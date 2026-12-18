@@ -17,15 +17,17 @@ SYSLOG = re.compile(
     r"^(?P<ts>\w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2}) (?P<host>\S+) (?P<proc>[\w\-/.]+)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)$"
 )
 
+# sshd logs usernames as typed, so they can hold spaces. The user group is greedy and the
+# address must be followed by "port N", so the last "from <ip> port N" (the real one) wins.
 # Each rule only applies to lines written by the programs that really log that message.
 # Without this, text a user controls (a sudo command, a logger call) could pose as an ssh event.
 SSHD = frozenset({"sshd", "sshd-session"})
 ACCOUNT_TOOLS = frozenset({"useradd", "adduser", "usermod", "gpasswd", "groupmod"})
 
 RULES = [
-    ("ssh_login_failed", SSHD, re.compile(r"Failed (?P<method>[\w\-/]+) for (?:invalid user )?(?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
-    ("ssh_invalid_user", SSHD, re.compile(r"Invalid user (?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
-    ("ssh_login_success", SSHD, re.compile(r"Accepted (?P<method>[\w\-/]+) for (?P<user>\S+) from (?P<ip>[\d.:a-fA-F]+)")),
+    ("ssh_login_failed", SSHD, re.compile(r"Failed (?P<method>[\w\-/]+) for (?:invalid user )?(?P<user>.+) from (?P<ip>[\d.:a-fA-F]+) port \d+")),
+    ("ssh_invalid_user", SSHD, re.compile(r"Invalid user (?P<user>.+) from (?P<ip>[\d.:a-fA-F]+) port \d+")),
+    ("ssh_login_success", SSHD, re.compile(r"Accepted (?P<method>[\w\-/]+) for (?P<user>.+) from (?P<ip>[\d.:a-fA-F]+) port \d+")),
     ("sudo_command", frozenset({"sudo"}), re.compile(r"^\s*(?P<user>\S+) : .*COMMAND=(?P<cmd>.*)$")),
     ("account_created", ACCOUNT_TOOLS, re.compile(r"new user: name=(?P<user>[^,\s]+)")),
     ("group_membership_added", ACCOUNT_TOOLS, re.compile(r"add '(?P<user>[^']+)' to group '(?P<group>[^']+)'")),
