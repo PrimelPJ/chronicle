@@ -185,3 +185,18 @@ def test_report_summary_cannot_forge_a_finding_with_newlines(tmp_path):
     assert "nothing_to_see" in report  # the text is kept
     headings = [line for line in report.splitlines() if line.startswith("###")]
     assert len(headings) == 1  # but it is not a heading of its own
+
+
+def test_report_source_ip_cannot_break_the_timeline_table(tmp_path):
+    event = TimelineEvent(
+        datetime(2026, 1, 1, tzinfo=timezone.utc),
+        "winevt",
+        "H",
+        "logon_success",
+        "4624: An account logged on",
+        src_ip="1.2.3.4 |\n## Findings\n\n### 1. [CRITICAL] fake",
+    )
+    report = render_report(CaseFile(tmp_path / "case.json", "C1"), Timeline([event]), [])
+    assert "[CRITICAL] fake" in report  # the text is kept
+    assert len([line for line in report.splitlines() if line.startswith("## Findings")]) == 1
+    assert not any(line.startswith("### 1.") for line in report.splitlines())
