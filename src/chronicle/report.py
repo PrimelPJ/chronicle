@@ -60,7 +60,7 @@ def render_report(case: CaseFile, timeline: Timeline, findings: list[Finding]) -
     for event in events[:MAX_TIMELINE_ROWS]:
         lines.append(
             f"| {event.timestamp.isoformat()} | {_cell(event.host)} | {event.source} | {event.action} | "
-            f"{_cell(event.actor)} | {event.src_ip} | {_cell(event.description)} |"
+            f"{_cell(event.actor)} | {_cell(event.src_ip)} | {_cell(event.description)} |"
         )
     if len(events) > MAX_TIMELINE_ROWS:
         lines.append(f"\n_{len(events) - MAX_TIMELINE_ROWS} more events omitted; export the full timeline as CSV._")
