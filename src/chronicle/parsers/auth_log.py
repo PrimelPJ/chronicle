@@ -46,10 +46,11 @@ def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") 
         if not match:
             continue
         month = MONTHS.get(match["ts"][:3], 0)
+        if not month:
+            continue  # not a real month name, so the line cannot be placed or used to track the year
         if previous_month - month > 6:
             year += 1  # December followed by January: the log crossed a new year
-        if month:
-            previous_month = month
+        previous_month = month
         msg = match["msg"]
         for action, programs, pattern in RULES:
             if match["proc"] not in programs:
