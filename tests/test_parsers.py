@@ -168,3 +168,14 @@ def test_bodyfile_name_with_pipe_is_kept():
 
 def test_bodyfile_short_line_is_still_skipped():
     assert list(parse_bodyfile(["0|/tmp/a|1|r/r|0|0|5|100|200|300"], host="web01")) == []
+
+
+def test_auth_log_line_with_an_unknown_month_does_not_shift_the_year():
+    lines = [
+        "Jul  4 10:00:00 h sshd[1]: Failed password for root from 1.2.3.4 port 22 ssh2",
+        "Xyz  4 10:00:01 h sshd[1]: Failed password for root from 1.2.3.4 port 22 ssh2",
+        "Jul  4 10:00:02 h sshd[2]: Failed password for root from 1.2.3.4 port 22 ssh2",
+    ]
+    events = list(parse_auth_log(lines, 2026))
+    # The damaged line cannot be placed and is skipped. The others keep their year.
+    assert [e.timestamp for e in events] == [datetime(2026, 7, 4, 10, 0, 0), datetime(2026, 7, 4, 10, 0, 2)]
