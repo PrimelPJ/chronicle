@@ -9,9 +9,13 @@ from typing import Iterable, Iterator
 from chronicle.timeline import TimelineEvent
 
 COMBINED = re.compile(
-    r'^(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<ts>[^\]]+)\] "(?P<method>[A-Z]+) (?P<path>\S+) [^"]*" '
+    r'^(?P<ip>\S+) \S+ (?P<user>\S+) \[(?P<ts>[^\]]+)\] "(?P<request>(?:[^"\\]|\\.)*)" '
     r'(?P<status>\d{3}) (?P<size>\S+)(?: "(?P<referer>[^"]*)" "(?P<agent>[^"]*)")?'
 )
+
+
+# A normal request line. Anything else (binary junk, "-", odd methods) is kept as raw text.
+REQUEST = re.compile(r"^(?P<method>[A-Za-z][\w-]*) (?P<path>\S+)(?: .*)?$")
 
 
 def parse_access_log(lines: Iterable[str], host: str = "web", artifact: str = "access.log") -> Iterator[TimelineEvent]:
@@ -24,18 +28,23 @@ def parse_access_log(lines: Iterable[str], host: str = "web", artifact: str = "a
         except ValueError:
             continue  # a damaged timestamp must not abort the whole parse
         status = int(match["status"])
+        request = match["request"]
+        parts = REQUEST.match(request)
+        method = parts["method"] if parts else ""
+        path = parts["path"] if parts else request
+        summary = f"{method} {path}" if parts else request
         yield TimelineEvent(
             timestamp=timestamp,
             source="web",
             host=host,
             action="http_error" if status >= 400 else "http_request",
-            description=f"{match['method']} {match['path']} -> {status}",
+            description=f"{summary} -> {status}",
             actor="" if match["user"] == "-" else match["user"],
             src_ip=match["ip"],
             artifact=artifact,
             extra={
-                "method": match["method"],
-                "path": match["path"],
+                "method": method,
+                "path": path,
                 "status": status,
                 "user_agent": match["agent"] or "",
             },
