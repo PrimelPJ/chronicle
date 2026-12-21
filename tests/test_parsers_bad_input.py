@@ -48,3 +48,23 @@ def test_bash_history_huge_epoch_is_skipped():
     lines = ["#99999999999999999", "ls", "#1700000000", "whoami"]
     events = list(parse_bash_history(lines, "h", "u"))
     assert [e.description for e in events] == ["whoami"]
+
+
+def test_access_log_keeps_unusual_and_malformed_requests():
+    ts = "[10/Oct/2026:13:55:36 +0000]"
+    lines = [
+        f'1.1.1.1 - - {ts} "M-SEARCH * HTTP/1.1" 400 0 "-" "scanner"',
+        f'1.1.1.2 - - {ts} "SSTP_DUPLEX_POST /sra_{{BA195980}}/ HTTP/1.1" 404 0 "-" "-"',
+        f'1.1.1.3 - - {ts} "\\x16\\x03\\x01\\x00" 400 226 "-" "-"',
+        f'1.1.1.4 - - {ts} "-" 408 0 "-" "-"',
+        f'1.1.1.5 - - {ts} "get /a HTTP/1.1" 200 5',
+        f'1.1.1.6 - - {ts} "GET /ok HTTP/1.1" 200 5',
+    ]
+    events = list(parse_access_log(lines))
+    assert [e.src_ip for e in events] == [f"1.1.1.{n}" for n in range(1, 7)]
+    assert events[0].extra["method"] == "M-SEARCH"
+    assert events[0].extra["path"] == "*"
+    assert events[2].extra["method"] == ""
+    assert "x16" in events[2].description
+    assert events[3].action == "http_error"
+    assert events[5].description == "GET /ok -> 200"
