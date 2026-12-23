@@ -179,3 +179,19 @@ def test_auth_log_line_with_an_unknown_month_does_not_shift_the_year():
     events = list(parse_auth_log(lines, 2026))
     # The damaged line cannot be placed and is skipped. The others keep their year.
     assert [e.timestamp for e in events] == [datetime(2026, 7, 4, 10, 0, 0), datetime(2026, 7, 4, 10, 0, 2)]
+
+
+def test_auth_log_iso_timestamps():
+    lines = [
+        "2026-03-01T12:00:00.123456+00:00 web01 sshd[10]: Failed password for root from 203.0.113.9 port 4000 ssh2",
+        "2026-03-01T14:30:05+02:00 web01 sshd[11]: Accepted publickey for deploy from 203.0.113.9 port 4001 ssh2",
+        "2026-03-01T12:00:09.5Z web01 CRON[1]: pam_unix(cron:session): session closed for user root",
+    ]
+    failed, accepted = parse_auth_log(lines, 1999)  # the year argument is ignored for ISO lines
+    assert failed.action == "ssh_login_failed"
+    assert failed.actor == "root"
+    assert failed.src_ip == "203.0.113.9"
+    assert failed.host == "web01"
+    assert failed.timestamp == datetime(2026, 3, 1, 12, 0, 0, 123456, tzinfo=timezone.utc)
+    assert accepted.action == "ssh_login_success"
+    assert accepted.timestamp.utcoffset().total_seconds() == 7200
