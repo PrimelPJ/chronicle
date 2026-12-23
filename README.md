@@ -72,7 +72,7 @@ chronicle report case.json --auth auth.log --bash deploy=bash_history --winevt s
   --bodyfile bodyfile.txt --host web01 --year 2026 -o report.md
 ```
 
-Syslog lines don't include a year, so pass `--year` for `auth.log`. Use the year of the first line; if the log runs from December into January, the later lines are placed in the next year. Artifacts that don't record a host name (bash history, bodyfile, access logs) use `--host`.
+Traditional syslog lines (`Oct 14 03:19:47`) don't include a year, so pass `--year` for `auth.log`. Lines that start with an ISO 8601 timestamp (`2026-03-01T12:00:00+00:00`, the default on Debian 12 and Ubuntu 24.04) carry their own year and time zone, and `--year` is ignored for them. Use the year of the first line; if the log runs from December into January, the later lines are placed in the next year. Artifacts that don't record a host name (bash history, bodyfile, access logs) use `--host`.
 
 ## Sample incident
 
