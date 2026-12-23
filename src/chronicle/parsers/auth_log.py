@@ -1,8 +1,12 @@
 """Linux auth.log / secure parser (sshd, sudo, useradd, usermod).
 
-Syslog lines carry no year, so the caller passes the year of the first line.
+Traditional syslog lines carry no year, so the caller passes the year of the first line.
 If the month drops back by more than half a year (Dec to Jan) the log has crossed
 a new year, and later lines are placed in the following year.
+
+Newer rsyslog setups (Debian 12, Ubuntu 24.04) write an ISO 8601 timestamp instead,
+for example ``2026-03-01T12:00:00.123456+00:00``. Those carry their own year and time
+zone, so the year argument and the year roll-over logic do not apply to them.
 """
 
 from __future__ import annotations
@@ -14,7 +18,8 @@ from typing import Iterable, Iterator
 from chronicle.timeline import TimelineEvent
 
 SYSLOG = re.compile(
-    r"^(?P<ts>\w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2}) (?P<host>\S+) (?P<proc>[\w\-/.]+)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)$"
+    r"^(?:(?P<iso>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)"
+    r"|(?P<ts>\w{3}\s+\d{1,2} \d{2}:\d{2}:\d{2})) (?P<host>\S+) (?P<proc>[\w\-/.]+)(?:\[(?P<pid>\d+)\])?: (?P<msg>.*)$"
 )
 
 # sshd logs usernames as typed, so they can hold spaces. The user group is greedy and the
@@ -39,18 +44,41 @@ MONTHS = {name: number for number, name in enumerate(
 )}
 
 
+def _parse_iso(value: str) -> datetime:
+    """Parse an rsyslog ISO 8601 timestamp, including a "Z" suffix and any fraction length."""
+    match = ISO_PARTS.match(value)
+    fraction = match["fraction"] or ""
+    zone = match["zone"] or ""
+    if zone == "Z":
+        zone = "+00:00"
+    elif zone and ":" not in zone:
+        zone = f"{zone[:3]}:{zone[3:]}"
+    micro = f".{fraction[:6].ljust(6, '0')}" if fraction else ""
+    return datetime.fromisoformat(f"{match['base']}{micro}{zone}")
+
+
+ISO_PARTS = re.compile(r"^(?P<base>[^.,Z+]+?)(?:[.,](?P<fraction>\d+))?(?P<zone>Z|[+-]\d{2}:?\d{2})?$")
+
+
 def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") -> Iterator[TimelineEvent]:
     previous_month = 0
     for line in lines:
         match = SYSLOG.match(line.rstrip("\n"))
         if not match:
             continue
-        month = MONTHS.get(match["ts"][:3], 0)
-        if not month:
-            continue  # not a real month name, so the line cannot be placed or used to track the year
-        if previous_month - month > 6:
-            year += 1  # December followed by January: the log crossed a new year
-        previous_month = month
+        iso_time = None
+        if match["iso"]:
+            try:
+                iso_time = _parse_iso(match["iso"])
+            except ValueError:
+                continue  # impossible date or time: skip the line
+        else:
+            month = MONTHS.get(match["ts"][:3], 0)
+            if not month:
+                continue  # not a real month name, so the line cannot be placed or used to track the year
+            if previous_month - month > 6:
+                year += 1  # December followed by January: the log crossed a new year
+            previous_month = month
         msg = match["msg"]
         for action, programs, pattern in RULES:
             if match["proc"] not in programs:
@@ -59,10 +87,12 @@ def parse_auth_log(lines: Iterable[str], year: int, artifact: str = "auth.log") 
             if not found:
                 continue
             groups = found.groupdict()
-            try:
-                ts = datetime.strptime(f"{year} {' '.join(match['ts'].split())}", "%Y %b %d %H:%M:%S")
-            except ValueError:
-                break  # impossible date such as Feb 30: skip the line
+            ts = iso_time
+            if ts is None:
+                try:
+                    ts = datetime.strptime(f"{year} {' '.join(match['ts'].split())}", "%Y %b %d %H:%M:%S")
+                except ValueError:
+                    break  # impossible date such as Feb 30: skip the line
             yield TimelineEvent(
                 timestamp=ts,
                 source="auth",
