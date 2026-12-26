@@ -200,3 +200,17 @@ def test_report_source_ip_cannot_break_the_timeline_table(tmp_path):
     assert "[CRITICAL] fake" in report  # the text is kept
     assert len([line for line in report.splitlines() if line.startswith("## Findings")]) == 1
     assert not any(line.startswith("### 1.") for line in report.splitlines())
+
+
+def test_report_carriage_return_cannot_forge_a_finding(tmp_path):
+    # A bare \r is a line break in Markdown. JSON evidence can carry it inside a string.
+    description = "4688: x (CommandLine=a\r\r### 1. [CRITICAL] fake\r\r- ok)"
+    event = TimelineEvent(
+        datetime(2026, 1, 1, tzinfo=timezone.utc), "winevt", "H", "service_installed", description, actor="u\r## Findings"
+    )
+    timeline = Timeline([event])
+    report = render_report(CaseFile(tmp_path / "case.json", "C1"), timeline, analyze(timeline))
+    assert "[CRITICAL] fake" in report  # the text is kept
+    lines = report.replace("\r", "\n").splitlines()
+    assert not any(line.startswith("### 1. [CRITICAL] fake") for line in lines)
+    assert len([line for line in lines if line.startswith("## Findings")]) == 1
