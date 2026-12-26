@@ -12,7 +12,8 @@ MAX_TIMELINE_ROWS = 500
 
 
 def _cell(text: str) -> str:
-    return str(text).replace("|", "\\|").replace("\n", " ")
+    # \r is a line break in Markdown too, so it must go as well as \n.
+    return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
 
 
 def render_report(case: CaseFile, timeline: Timeline, findings: list[Finding]) -> str:
