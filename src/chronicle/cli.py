@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +33,13 @@ def _read(path: str) -> list[str]:
     return Path(path).read_text(errors="replace").splitlines()
 
 
+def _load_case(path: str) -> CaseFile:
+    try:
+        return CaseFile.load(path)
+    except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+        raise ValueError(f"{path} is not a valid chronicle case file") from None
+
+
 def _iso(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
@@ -44,6 +52,8 @@ def build_timeline(args: argparse.Namespace) -> Timeline:
         timeline.extend(parse_access_log(_read(path), host=args.host, artifact=Path(path).name))
     for spec in args.bash or []:
         user, _, path = spec.partition("=")
+        if not user or not path:
+            raise ValueError(f"--bash expects USER=PATH, got {spec!r}")
         timeline.extend(parse_bash_history(_read(path), host=args.host, user=user, artifact=Path(path).name))
     for path in args.bodyfile or []:
         timeline.extend(parse_bodyfile(_read(path), host=args.host, artifact=Path(path).name))
@@ -67,6 +77,20 @@ def _add_sources(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the command line. Bad input gives a short message and exit code 1, not a traceback."""
+    try:
+        return _run(argv)
+    except KeyError as err:
+        message = err.args[0] if err.args and isinstance(err.args[0], str) else f"missing field {err}"
+    except OSError as err:
+        message = f"{err.strerror}: {err.filename}" if err.strerror and err.filename else str(err)
+    except ValueError as err:
+        message = str(err)
+    print(f"chronicle: {message}", file=sys.stderr)
+    return 1
+
+
+def _run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="chronicle", description="DFIR timeline and chain of custody toolkit")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -117,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(timeline.to_csv() if args.format == "csv" else timeline.to_json() + "\n")
         return 0
 
-    case = CaseFile.load(args.case)
+    case = _load_case(args.case)
 
     if args.command == "acquire":
         item = case.acquire(args.path, args.handler, args.description)
