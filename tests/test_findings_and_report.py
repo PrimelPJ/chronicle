@@ -214,3 +214,14 @@ def test_report_carriage_return_cannot_forge_a_finding(tmp_path):
     lines = report.replace("\r", "\n").splitlines()
     assert not any(line.startswith("### 1. [CRITICAL] fake") for line in lines)
     assert len([line for line in lines if line.startswith("## Findings")]) == 1
+
+
+def test_report_backslash_before_pipe_cannot_split_a_cell(tmp_path):
+    # "a\|b" must not turn into "a\\|b": the pipe after an escaped backslash ends the cell.
+    event = TimelineEvent(
+        datetime(2026, 1, 1, tzinfo=timezone.utc), "shell", "H", "shell_command", r"echo a\|b | fake", actor="u"
+    )
+    report = render_report(CaseFile(tmp_path / "case.json", "C1"), Timeline([event]), [])
+    row = next(line for line in report.splitlines() if "shell_command" in line)
+    cells = [c for c in row.replace("\\\\", "").replace("\\|", "").split("|")]
+    assert len(cells) == 9  # 7 columns plus the empty ends
